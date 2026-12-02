@@ -39,6 +39,6 @@ No API key is needed. The data downloads once and is saved as CSV files
 - Calls per day across the year
 
 ## Team
-- Member A: API connection and the `get_911_counts` automation function
-- Member B: KPIs, charts, call filter, and the dashboard callback
-- Member C: Dashboard layout and styling, README, repository setup
+- Harris: API connection and the `get_911_counts` automation function
+- Jackie: KPIs, charts, call filter, and the dashboard callback
+- Fariya: Dashboard layout and styling, README, repository setup
