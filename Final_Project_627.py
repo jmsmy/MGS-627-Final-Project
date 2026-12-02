@@ -1,5 +1,6 @@
 
-# ===== Part 2: Layout and Styling (Member C) =====
+
+
 
 app = dash.Dash(__name__)
 
@@ -60,3 +61,94 @@ app.layout = html.Div(children=[
            f'Prepared {datetime.now().date()}.',
            style={'color': 'gray', 'margin': '20px'})],
     style={'width': '90%', 'margin': '0 auto', 'font-family': 'Arial'})
+
+    # rebuild the kpis and charts whenever the borough or filter changes
+@app.callback( 
+    Output(component_id='dashboard',component_property='children'),
+    Input(component_id='boro_dd',component_property='value'),
+    Input(component_id='call_filter',component_property='value') )
+def update_dashboard(borough, call_filter):
+    area = BOROUGHS[borough]
+
+    # retrieve call counts by date, call type, and precinct
+    try:
+        daily = get_911_counts('incident_date')
+        types = get_911_counts('typ_desc')
+        precincts = get_911_counts('nypd_pct_cd')
+
+    # display an error message if the data cannot be loaded
+    except:
+        return html.P('Could not load the data. '
+                      'Check your internet connection and try again.')
+    # filter the data by the selected borough
+    if borough != 'ALL':
+        daily = daily[daily['boro_nm'] == borough]
+        types = types[types['boro_nm'] == borough]
+        precincts = precincts[precincts['boro_nm'] == borough]
+        
+    # calculate the percentage of calls that were crimes in progress
+    cip_calls = daily[daily['in_progress']]['Calls'].sum()
+    pct_in_progress = round(cip_calls / daily['Calls'].sum() * 100, 1)
+
+    # filter the data to crimes in progress if selected
+    if call_filter == 'CIP':
+        daily =daily[daily['in_progress']]
+        types =types[types['in_progress']]
+        precincts =precincts[precincts['in_progress']]
+        
+    # calculate total calls by date, call type, and precinct
+    daily = calls_by(daily, 'incident_date')
+    types = calls_by(types,'typ_desc')
+    precincts = calls_by(precincts, 'nypd_pct_cd')   
+  
+    # calculate the total calls, daily average, and busiest day
+    total_calls = daily['Calls'].sum()
+    avg_per_day = round(daily['Calls'].mean())
+    busiest = daily.iloc[0]
+
+    # create a bar chart of the 10 most common call types
+    top_types = types.head(10)
+    top_types.columns = ['Call Type', 'Calls']
+    type_fig = px.bar(top_types, x='Calls', y='Call Type', orientation='h',
+                      title=f'Top 10 Call Types: {area}',
+                      template='plotly_white', color_discrete_sequence=[NAVY])
+    type_fig.update_layout({'yaxis': {'categoryorder': 'total ascending'}})
+    
+    # create a bar chart of the 15 busiest precincts
+    top_pcts = precincts.head(15)
+    top_pcts.columns = ['Precinct', 'Calls']
+    pct_fig = px.bar(top_pcts, x='Precinct', y='Calls',
+                     title=f'Busiest Precincts: {area}',
+                     template='plotly_white', color_discrete_sequence=[NAVY])
+    pct_fig.update_layout({'xaxis': {'type': 'category'}})
+
+    # create a line chart showing daily call volume over time
+    trend = daily.sort_values('incident_date')
+    trend.columns = ['Date', 'Calls']
+    trend_fig = px.line(trend, x='Date', y='Calls',
+                        title=f'Calls per Day: {area}',
+                        template='plotly_white', color_discrete_sequence=[NAVY])
+
+    # identify the first and last dates in the data
+    start = trend['Date'].min()[:10]
+    end = trend['Date'].max()[:10]
+
+    # display two charts side by side, with space in the middle
+    half_width = {'display': 'inline-block', 'width': '49%'}
+
+    # display the date range, kpis, and charts on the dashboard
+    return [
+        html.P(f'{area}: every call from {start} to {end}.',
+               style={'margin': '0px 20px'}),
+        make_kpi('Total Calls', f'{total_calls:,}'),
+        make_kpi('Average Calls per Day', f'{avg_per_day:,}'),
+        make_kpi(f'Busiest Day ({busiest["incident_date"][:10]})',
+                 f'{busiest["Calls"]:,}'),
+        make_kpi('% Crime in Progress', f'{pct_in_progress}%'),
+        dcc.Graph(figure=type_fig),
+        dcc.Graph(figure=pct_fig, style=half_width),
+        dcc.Graph(figure=trend_fig, style=half_width) ]
+# run the dashboard
+if __name__ == '__main__':
+    app.run(debug=False)
+
